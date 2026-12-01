@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FLIKE — controle de acesso com chave digital em QR Code</title>
+<meta name="description" content="FLIKE é um protótipo de controle de acesso a espaços públicos acessível a pessoas neurodivergentes: a permissão é pedida pela web e vira uma chave digital em QR Code, validada localmente por uma ESP32-CAM.">
+<meta property="og:title" content="FLIKE — controle de acesso com chave digital em QR Code">
+<meta property="og:description" content="Trabalho de Conclusão de Curso em Engenharia de Computação, Escola Politécnica da USP.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%231B2A2F'/><path d='M34 46V36a16 16 0 0 1 32 0v10h4a4 4 0 0 1 4 4v24a4 4 0 0 1-4 4H30a4 4 0 0 1-4-4V50a4 4 0 0 1 4-4zm8 0h16V36a8 8 0 0 0-16 0z' fill='%23E9A23B'/></svg>">
+<style>
+  :root{
+    --dk1:#1b2a2f; --dk2:#17323a; --teal:#2a9d8f; --teal-d:#1f7a6f;
+    --amber:#e9a23b; --lt:#eef4f3; --line:#d6e2e0; --txt:#1b2a2f; --mut:#5a7177;
+    --bg:#ffffff; --card:#f7faf9;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0;background:var(--bg);color:var(--txt);
+    font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1060px;margin:0 auto;padding:0 20px}
+  a{color:var(--teal-d)}
+
+  /* ---------- topo ---------- */
+  header{position:sticky;top:0;z-index:20;background:rgba(27,42,47,.96);backdrop-filter:blur(6px)}
+  .nav{display:flex;align-items:center;gap:24px;height:62px}
+  .brand{font-weight:800;letter-spacing:.1em;color:#fff;font-size:18px;text-decoration:none}
+  .brand span{display:block;font-size:9px;letter-spacing:.22em;color:var(--amber);font-weight:700}
+  nav{margin-left:auto;display:flex;gap:20px;flex-wrap:wrap}
+  nav a{color:#c8d8d6;text-decoration:none;font-size:14px}
+  nav a:hover{color:#fff}
+  @media(max-width:720px){nav{display:none}}
+
+  /* ---------- hero ---------- */
+  .hero{background:var(--dk1);color:#fff;padding:54px 0 64px}
+  .tag{display:inline-block;font-size:12px;letter-spacing:.16em;font-weight:700;color:var(--amber);
+       border:1px solid rgba(233,162,59,.4);border-radius:999px;padding:5px 12px;margin-bottom:22px}
+  .hero h1{font-size:clamp(30px,5.2vw,52px);line-height:1.1;margin:0 0 16px;letter-spacing:-.015em}
+  .hero p.lead{font-size:clamp(16px,2.2vw,20px);color:#c8d8d6;max-width:70ch;margin:0 0 28px}
+  .btns{display:flex;gap:12px;flex-wrap:wrap}
+  .btn{display:inline-block;padding:11px 20px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px}
+  .btn-p{background:var(--teal);color:#fff}
+  .btn-p:hover{background:#34b3a3}
+  .btn-s{border:1px solid rgba(255,255,255,.3);color:#fff}
+  .btn-s:hover{border-color:#fff}
+  .meta{margin-top:30px;padding-top:22px;border-top:1px solid rgba(255,255,255,.14);
+        color:#9fb5b8;font-size:14px}
+  .meta b{color:#e4eeec;font-weight:600}
+
+  /* ---------- seções ---------- */
+  section{padding:64px 0;border-bottom:1px solid var(--line)}
+  section:last-of-type{border-bottom:0}
+  h2{font-size:clamp(23px,3.2vw,30px);line-height:1.2;margin:0 0 6px;letter-spacing:-.01em}
+  .kicker{font-size:12px;font-weight:700;letter-spacing:.16em;color:var(--teal);margin:0 0 10px}
+  .sub{color:var(--mut);max-width:72ch;margin:0 0 30px}
+  p{margin:0 0 16px}
+  .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:26px}
+
+  /* passos */
+  .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-top:8px}
+  .step{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
+  .step.local{background:#fdf6ea;border-color:#f0dcb8}
+  .step b{display:block;margin:10px 0 6px}
+  .num{width:30px;height:30px;border-radius:50%;background:var(--teal);color:#fff;
+       display:grid;place-items:center;font-weight:700;font-size:14px}
+  .step.local .num{background:var(--amber)}
+  .step small{color:var(--mut);font-size:14px;line-height:1.5;display:block}
+
+  /* chave digital */
+  .bytes{display:grid;grid-template-columns:1fr 1fr 1fr 1fr 2fr;gap:4px;margin:4px 0 18px}
+  .byte{background:var(--teal);color:#fff;border-radius:6px;padding:12px 8px;text-align:center;min-width:0}
+  .byte.tag{background:var(--amber);color:#2a1c05}
+  .byte code{display:block;font-size:13px;font-weight:700;word-break:break-word}
+  .byte small{opacity:.85;font-size:11px}
+  @media(max-width:640px){.bytes{grid-template-columns:1fr 1fr}}
+
+  /* checagens */
+  .checks{counter-reset:c;display:grid;gap:10px;margin:0 0 20px;padding:0;list-style:none}
+  .checks li{counter-increment:c;display:flex;gap:14px;align-items:center;
+             background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+  .checks li::before{content:counter(c);flex:0 0 28px;height:28px;border-radius:50%;
+    background:var(--teal);color:#fff;display:grid;place-items:center;font-size:13px;font-weight:700}
+  .callout{background:var(--amber);color:#2a1c05;border-radius:10px;padding:16px 18px;font-weight:600}
+
+  /* figuras */
+  figure{margin:0}
+  figure img, figure object{width:100%;height:auto;display:block;border-radius:10px;border:1px solid var(--line);background:#fff}
+  figcaption{color:var(--mut);font-size:13.5px;margin-top:10px}
+  .shot{max-width:420px}
+  .specs{list-style:none;margin:0;padding:0}
+  .specs li{padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
+  .specs li:last-child{border-bottom:0}
+  .specs b{color:var(--dk1)}
+
+  /* documentos */
+  .docs{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+  .doc{display:block;text-decoration:none;color:inherit;background:var(--card);
+       border:1px solid var(--line);border-radius:12px;padding:20px;transition:.15s}
+  .doc:hover{border-color:var(--teal);transform:translateY(-2px)}
+  .doc b{display:block;margin-bottom:4px}
+  .doc small{color:var(--mut)}
+
+  footer{background:var(--dk1);color:#9fb5b8;padding:46px 0;font-size:14px}
+  footer h3{color:#fff;font-size:15px;margin:0 0 10px}
+  footer a{color:#c8d8d6}
+  .fcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:30px}
+  .fend{margin-top:28px;padding-top:18px;border-top:1px solid rgba(255,255,255,.14);font-size:13px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="#top">FLIKE<span>CONTROLE DE ACESSO</span></a>
+    <nav>
+      <a href="#problema">O problema</a>
+      <a href="#funciona">Como funciona</a>
+      <a href="#chave">A chave digital</a>
+      <a href="#hardware">O hardware</a>
+      <a href="#documentos">Documentos</a>
+    </nav>
+  </div>
+</header>
+
+<div class="hero" id="top">
+  <div class="wrap">
+    <span class="tag">TRABALHO DE CONCLUSÃO DE CURSO · POLI-USP</span>
+    <h1>Uma porta que decide sozinha, com uma chave digital em QR&nbsp;Code</h1>
+    <p class="lead">O FLIKE é um protótipo de controle de acesso a espaços públicos pensado para
+      pessoas neurodivergentes. A permissão é pedida e aprovada por uma aplicação web, vira uma chave
+      digital temporária exibida como QR Code no celular, e a própria tranca confere essa chave sem
+      consultar o servidor no momento da leitura.</p>
+    <div class="btns">
+      <a class="btn btn-p" href="docs/monografia.pdf">Ler a monografia (PDF)</a>
+      <a class="btn btn-s" href="#funciona">Como funciona</a>
+    </div>
+    <div class="meta">
+      <b>Hélcio Prado de Lima</b> · <b>Henrique Eduardo dos Santos de Souza</b> ·
+      <b>Mateus Kosicov Perugini</b><br>
+      Orientador: Prof. Dr. Reginaldo Arakaki · Departamento de Engenharia de Computação e Sistemas
+      Digitais · Escola Politécnica da Universidade de São Paulo · 2026
+    </div>
+  </div>
+</div>
+
+<section id="problema">
+  <div class="wrap">
+    <p class="kicker">O PROBLEMA</p>
+    <h2>Usar uma sala de apoio não deveria exigir negociação</h2>
+    <div class="cols" style="margin-top:24px">
+      <div>
+        <p>A sala de apoio à amamentação e regulação sensorial da Faculdade de Direito da USP dependia
+          de liberação por um funcionário no momento da entrada. Não havia protocolo explícito sobre
+          quem pode usar a sala, nem quando, e o acesso exigia explicar a necessidade em pessoa.</p>
+        <p>Para muitos estudantes autistas, essa interação é justamente a barreira que a sala deveria
+          reduzir. O FLIKE desloca a conversa para antes e por escrito, e deixa a porta como uma etapa
+          automática.</p>
+      </div>
+      <div style="background:var(--dk2);color:#fff;border-radius:12px;padding:26px">
+        <p class="kicker" style="color:var(--amber)">PERGUNTA DE PESQUISA</p>
+        <p style="font-size:18px;line-height:1.5;margin:0">Como integrar a gestão web de permissões a
+          chaves digitais temporárias em QR Code, validadas localmente pela tranca, sem consultar o
+          servidor no momento da leitura?</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="funciona">
+  <div class="wrap">
+    <p class="kicker">COMO FUNCIONA</p>
+    <h2>Do pedido na web até a fechadura</h2>
+    <p class="sub">Os três primeiros passos acontecem na fronteira conectada, com Next.js, FastAPI e
+      MySQL. Os dois últimos acontecem na porta, sem rede.</p>
+    <div class="steps">
+      <div class="step"><div class="num">1</div><b>Solicitar</b>
+        <small>a pessoa escolhe a sala na aplicação web</small></div>
+      <div class="step"><div class="num">2</div><b>Aprovar</b>
+        <small>o responsável pela instituição decide</small></div>
+      <div class="step"><div class="num">3</div><b>Emitir a chave</b>
+        <small>a API assina a chave digital com AES-CMAC</small></div>
+      <div class="step local"><div class="num">4</div><b>Mostrar o QR</b>
+        <small>o celular exibe o QR Code versão 3-L</small></div>
+      <div class="step local"><div class="num">5</div><b>Validar e abrir</b>
+        <small>a ESP32-CAM decide sozinha e aciona o relé</small></div>
+    </div>
+    <div class="cols" style="margin-top:40px;align-items:start">
+      <figure class="shot">
+        <img src="assets/interface.png" alt="Tela da aplicação web mostrando uma chave de acesso com o QR Code">
+        <figcaption>A chave aprovada no painel do solicitante. São 14 páginas, com solicitação,
+          cadastro da estrutura institucional, fila de aprovação e histórico.</figcaption>
+      </figure>
+      <div>
+        <h3 style="margin-top:0">Duas fronteiras, uma decisão local</h3>
+        <p>Na fronteira conectada, a aplicação identifica contas, representa instituições e trancas,
+          recebe solicitações e registra a decisão do responsável. Na fronteira local, a chave digital
+          transporta usuário, destino e intervalo autenticados, e a tranca verifica as condições por
+          conta própria.</p>
+        <p>Essa separação é o que permite abrir a porta mesmo com a rede indisponível. A contrapartida
+          é que uma chave não pode ser revogada antes de expirar enquanto o dispositivo não recebe
+          estado novo.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="chave">
+  <div class="wrap">
+    <p class="kicker">A CHAVE DIGITAL</p>
+    <h2>48 bytes dentro de um QR Code</h2>
+    <p class="sub">Cada aprovação gera um payload binário destinado a uma tranca e válido em um
+      intervalo de tempo.</p>
+    <div class="bytes">
+      <div class="byte"><code>user_id</code><small>8 bytes</small></div>
+      <div class="byte"><code>digital_lock_id</code><small>8 bytes</small></div>
+      <div class="byte"><code>issued_at</code><small>8 bytes</small></div>
+      <div class="byte"><code>expires_at</code><small>8 bytes</small></div>
+      <div class="byte tag"><code>tag AES-CMAC</code><small>16 bytes</small></div>
+    </div>
+    <div class="cols" style="align-items:start">
+      <div>
+        <p>Os 32 bytes de dados recebem uma tag AES-CMAC de 16 bytes, calculada com uma chave de 256
+          bits. O conjunto cabe em um QR Code versão 3-L, de 29 × 29 módulos, em modo binário, gerado
+          no navegador do solicitante.</p>
+        <p>A implementação do AES-CMAC escrita para o microcontrolador foi conferida com os vetores de
+          teste do NIST SP 800-38B.</p>
+      </div>
+      <figure style="max-width:240px">
+        <img src="assets/qr.png" alt="Exemplo de QR Code de uma chave digital do FLIKE">
+        <figcaption>Um QR Code de chave real, com 48 bytes em modo binário.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="hardware">
+  <div class="wrap">
+    <p class="kicker">O HARDWARE</p>
+    <h2>A decisão acontece dentro da tranca</h2>
+    <p class="sub">Diante da câmera, o dispositivo faz quatro verificações antes de agir.</p>
+    <ul class="checks">
+      <li>O payload tem 48 bytes?</li>
+      <li>A tag AES-CMAC confere?</li>
+      <li>É esta a tranca destinatária?</li>
+      <li>Está dentro da janela de validade?</li>
+    </ul>
+    <p class="callout">Com as quatro respostas positivas, a placa gera um pulso de 1 s que satura o
+      transistor, comuta o relé e destrava a fechadura. Nada disso passa pela rede.</p>
+
+    <div class="cols" style="margin-top:40px;align-items:start">
+      <figure>
+        <img src="assets/montagem.jpg" alt="Protótipo de bancada com a fechadura elétrica, a fonte, o relé, a protoboard e a ESP32-CAM">
+        <figcaption>Protótipo de bancada: fechadura elétrica, fontes, relé, protoboard e ESP32-CAM.</figcaption>
+      </figure>
+      <ul class="specs">
+        <li><b>ESP32-CAM AI-Thinker</b> com câmera OV2640, sinal no GPIO15</li>
+        <li><b>Estágio de acionamento</b> com transistor 2N2222 e resistores de 1 k e 10 kΩ</li>
+        <li><b>Módulo relé SRD-05VDC</b>, contato normalmente aberto</li>
+        <li><b>Diodo 1N4007</b> em paralelo com a bobina da fechadura</li>
+        <li><b>Duas fontes</b>, 5 V para a placa e o relé, 12 V apenas para a fechadura</li>
+        <li><b>Fechadura elétrica</b> Papaiz AA-ERL200P</li>
+      </ul>
+    </div>
+
+    <figure style="margin-top:40px">
+      <img src="assets/circuito.svg" alt="Diagrama elétrico do circuito de acionamento da fechadura">
+      <figcaption>Diagrama do circuito de acionamento. O pino da ESP32-CAM comanda a base do
+        transistor, que leva a entrada do módulo relé ao nível baixo; o relé chaveia os 12 V da
+        fechadura, e o diodo absorve a tensão induzida pela bobina.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="documentos">
+  <div class="wrap">
+    <p class="kicker">DOCUMENTOS</p>
+    <h2>Para ler com mais profundidade</h2>
+    <p class="sub">Todo o material do trabalho está disponível em PDF.</p>
+    <div class="docs">
+      <a class="doc" href="docs/monografia.pdf">
+        <b>Monografia completa</b><small>82 páginas, com fundamentação, requisitos, desenvolvimento e
+        considerações finais</small></a>
+      <a class="doc" href="docs/banner.pdf">
+        <b>Banner do projeto</b><small>resumo visual em uma página, no formato do Projeto de
+        Formatura</small></a>
+      <a class="doc" href="docs/press-release.pdf">
+        <b>Press release</b><small>uma página com o projeto explicado em linguagem de divulgação</small></a>
+    </div>
+    <h3 style="margin-top:44px">Limitações</h3>
+    <p>O sistema ainda não foi avaliado com usuários, portanto o trabalho não demonstra ganho de
+      autonomia nem redução de constrangimento para o público que motivou o projeto. A decisão tomada
+      na própria tranca impede revogar uma chave antes do vencimento, a validade depende do relógio da
+      placa e o símbolo pode ser copiado. O conjunto montado é um protótipo de bancada, ainda não
+      submetido a ensaios de desempenho, confiabilidade ou segurança elétrica.</p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div class="fcols">
+      <div>
+        <h3>Equipe</h3>
+        Hélcio Prado de Lima<br>
+        Henrique Eduardo dos Santos de Souza<br>
+        Mateus Kosicov Perugini
+      </div>
+      <div>
+        <h3>Orientação</h3>
+        Prof. Dr. Reginaldo Arakaki<br>
+        Departamento de Engenharia de Computação e Sistemas Digitais
+      </div>
+      <div>
+        <h3>Instituição</h3>
+        Escola Politécnica<br>
+        Universidade de São Paulo<br>
+        Engenharia de Computação, 2026
+      </div>
+    </div>
+    <div class="fend">
+      Palavras-chave: controle de acesso · QR Code · AES-CMAC · ESP32-CAM · fechadura elétrica ·
+      acessibilidade
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
